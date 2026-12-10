@@ -1,0 +1,49 @@
+arquivo,sample_name,injection_date_time_stamp,sample_id_comments,sample_type,sample_injection_volume,sample_amount,detector_label,detector_name,detector_unit,retention_unit,n_pontos,tempo_final_min
+B2ExportedRawData2323.cdf,HMF 0.1 gL FURFURAL 0.3 gL 5 uL,20260921194346-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,5.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2324.cdf,HMF 0.1 gL FURFURAL 0.3 gL 5 uL,20260921194346-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,5.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2325.cdf,HMF 0.1 gL FURFURAL 0.3 gL 5 uL,20260921194346-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,5.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2328.cdf,HMF 0.1 gL FURFURAL 0.3 gL 10 uL,20260921204409-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,10.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2329.cdf,HMF 0.1 gL FURFURAL 0.3 gL 10 uL,20260921204409-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,10.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2330.cdf,HMF 0.1 gL FURFURAL 0.3 gL 10 uL,20260921204409-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,10.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2333.cdf,HMF 0.1 gL FURFURAL 0.3 gL 20 uL,20260921214435-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2334.cdf,HMF 0.1 gL FURFURAL 0.3 gL 20 uL,20260921214435-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2335.cdf,HMF 0.1 gL FURFURAL 0.3 gL 20 uL,20260921214435-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2338.cdf,HMF 0.1 gL FURFURAL 0.3 gL 40 uL,20260921224504-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,40.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2339.cdf,HMF 0.1 gL FURFURAL 0.3 gL 40 uL,20260921224504-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,40.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2340.cdf,HMF 0.1 gL FURFURAL 0.3 gL 40 uL,20260921224504-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,40.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2343.cdf,XILOSE 1 gL 5 uL,20260921234526-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,5.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2348.cdf,XILOSE 1 gL 10 uL,20260922000549-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,10.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2353.cdf,XILOSE 1 gL 20 uL,20260922002614-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1202,20.016666666666666
+B2ExportedRawData2358.cdf,XILOSE 1 gL 40 uL,20260922004641-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,40.0,1.0,RID,410 ,MV,seconds,1202,20.016666666666666
+B2ExportedRawData2383.cdf,GLICOSE 1 gL 5 uL,20260922022841-0200,"$$ 2.1 vial 1:A,5 injection 1",UNKNOWN,5.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2388.cdf,GLICOSE 1 gL 10 uL,20260922024905-0200,"$$ 2.1 vial 1:A,5 injection 1",UNKNOWN,10.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2393.cdf,GLICOSE 1 gL 20 uL,20260922030929-0200,"$$ 2.1 vial 1:A,5 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2398.cdf,GLICOSE 1 gL 40 uL,20260922032958-0200,"$$ 2.1 vial 1:A,5 injection 1",UNKNOWN,40.0,1.0,RID,410 ,MV,seconds,1201,20.0
+B2ExportedRawData2666.cdf,D1-C,20260923180738-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2667.cdf,D1-C,20260923180738-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2668.cdf,D1-C,20260923180738-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2671.cdf,D2-C,20260923190802-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,3602,60.016666666666666
+B2ExportedRawData2672.cdf,D2-C,20260923190802-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,20.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2673.cdf,D2-C,20260923190802-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,20.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2676.cdf,D3-C,20260923200827-0200,"$$ 2.1 vial 1:A,4 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,3601,60.0
+B2ExportedRawData2677.cdf,D3-C,20260923200827-0200,"$$ 2.1 vial 1:A,4 injection 1",UNKNOWN,20.0,1.0,UV_210,W2489 ChA,AU,seconds,3601,60.0
+B2ExportedRawData2678.cdf,D3-C,20260923200827-0200,"$$ 2.1 vial 1:A,4 injection 1",UNKNOWN,20.0,1.0,UV_280,W2489 ChB,AU,seconds,3601,60.0
+B2ExportedRawData2696.cdf,Glic_5gl_Paulo,20260924001005-0200,"$$ 2.1 vial 1:A,8 injection 1",STANDARD,5.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2701.cdf,Glic_5gl_Paulo,20260924004029-0200,"$$ 2.1 vial 1:A,8 injection 1",STANDARD,10.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2706.cdf,Glic_5gl_Paulo,20260924011055-0200,"$$ 2.1 vial 1:A,8 injection 1",STANDARD,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2711.cdf,Glic_5gl_Paulo,20260924014124-0200,"$$ 2.1 vial 1:A,8 injection 1",STANDARD,40.0,1.0,RID,410 ,MV,seconds,1802,30.016666666666666
+B2ExportedRawData2736.cdf,XYL_5gl_Paulo,20260924041325-0200,"$$ 2.1 vial 1:B,2 injection 1",STANDARD,5.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2741.cdf,XYL_5gl_Paulo,20260924044347-0200,"$$ 2.1 vial 1:B,2 injection 1",STANDARD,10.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2746.cdf,XYL_5gl_Paulo,20260924051412-0200,"$$ 2.1 vial 1:B,2 injection 1",STANDARD,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData2751.cdf,XYL_5gl_Paulo,20260924054441-0200,"$$ 2.1 vial 1:B,2 injection 1",STANDARD,40.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3187.cdf,B01-DCS,20260926054144-0200,"$$ 2.1 vial 1:A,2 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3192.cdf,B02-DCS,20260926061208-0200,"$$ 2.1 vial 1:A,3 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3197.cdf,B03-DCS,20260926064234-0200,"$$ 2.1 vial 1:A,4 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3202.cdf,B04-DCS,20260926071259-0200,"$$ 2.1 vial 1:A,5 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3207.cdf,B05-DCS,20260926074324-0200,"$$ 2.1 vial 1:A,6 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3212.cdf,B06-DCS,20260926081350-0200,"$$ 2.1 vial 1:A,7 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3217.cdf,B07-DCS,20260926084415-0200,"$$ 2.1 vial 1:A,8 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3222.cdf,B08-DCS,20260926091441-0200,"$$ 2.1 vial 1:B,1 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1802,30.016666666666666
+B2ExportedRawData3227.cdf,B09-DCS,20260926094507-0200,"$$ 2.1 vial 1:B,2 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3232.cdf,B10-DCS,20260926101532-0200,"$$ 2.1 vial 1:B,3 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0
+B2ExportedRawData3237.cdf,B11-DCS,20260926104556-0200,"$$ 2.1 vial 1:B,4 injection 1",UNKNOWN,20.0,1.0,RID,410 ,MV,seconds,1801,30.0

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chroma-hplc"
+version = "0.1.0"
+description = "Integração de picos, calibração e quantificação de cromatogramas de HPLC."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "LadabioMPAR" }]
+keywords = ["hplc", "chromatography", "peak fitting", "calibration", "cromatografia"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "netCDF4>=1.6",
+    "tqdm>=4.60",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/LadabioMPAR/Chroma"
+
+[project.scripts]
+chroma-ler-cdf     = "chroma.cli.ler_cdf:main"
+chroma-baseline    = "chroma.cli.corrigir_baseline:main"
+chroma-ajuste      = "chroma.cli.ajuste_individual:main"
+chroma-analisar    = "chroma.cli.analisar:main"
+chroma-calibracao  = "chroma.cli.curva_calibracao:main"
+chroma-quantificar = "chroma.cli.calcular_concentracoes:main"
+chroma-gui         = "chroma.cli.gui:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
