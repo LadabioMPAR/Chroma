@@ -9,20 +9,18 @@ Encadeia, numa janela só:
     4. Amostras           -> calcula as concentrações de uma pasta e salva o CSV
 
 É apenas uma camada de conveniência sobre a biblioteca chroma/. As ferramentas
-de scripts/ continuam independentes e podem ser usadas isoladamente.
+chroma-* continuam independentes e podem ser usadas isoladamente.
 
 Uso:
-    python scripts/gui.py
+    chroma-gui [--config config.toml]
 """
 
 import os
-import sys
 import glob
 import queue
 import threading
 import traceback
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -30,6 +28,7 @@ from tkinter import ttk, filedialog, messagebox
 import numpy as np
 import pandas as pd
 
+from chroma.cli import load_config_from_args
 from chroma import config, io, peaks, fitting, calibration, plotting
 from chroma.models import available_models
 
@@ -52,12 +51,12 @@ def _scrollable(parent):
 
 
 class App(tk.Tk):
-    def __init__(self):
+    def __init__(self, cfg):
         super().__init__()
         self.title("Chroma — Calibração e Quantificação")
         self.geometry("980x760")
 
-        self.cfg = config.load_config()
+        self.cfg = cfg
         self.log_q = queue.Queue()
         self.analitos = []        # [{"name":..., "peak_time":...}]
         self.padroes = []         # caminhos dos CSVs marcados como padrão
@@ -239,7 +238,11 @@ class App(tk.Tk):
         f = ttk.Frame(self.nb, padding=12)
         self.nb.add(f, text="4. Amostras → concentrações")
 
-        self.var_samples = tk.StringVar(value=config.resolve(self.cfg["quantify"]["input_dir"]))
+        q = self.cfg.get("quantify", {})
+        padrao_amostras = (q.get("input_dir")
+                           or q.get("chromatograms_root")
+                           or self.cfg["paths"]["chromatograms"])
+        self.var_samples = tk.StringVar(value=config.resolve(padrao_amostras))
         top = ttk.Frame(f); top.pack(fill="x")
         self._path_row(top, "Pasta das amostras:", self.var_samples, 0)
 
@@ -263,11 +266,14 @@ class App(tk.Tk):
 
         def work():
             self.log(f"Lendo .cdf de {raw} ...")
+            leitura = self.cfg.get("read_cdf", {})
             return io.convert_cdf_folder(
                 raw, out,
                 plots_dir=config.resolve(self.cfg["paths"]["plots"]) if png else None,
                 summary_csv=config.resolve(self.cfg["paths"]["summary_csv"]),
                 on_progress=lambda i, t, n: self.log(f"  [{i}/{t}] {n}"),
+                detector_labels=leitura.get("detectors", {}),
+                split_by_detector=leitura.get("split", False),
             )
 
         def done(criados):
@@ -279,10 +285,12 @@ class App(tk.Tk):
         self._run_async(work, done)
 
     def _refresh_files(self):
+        """Lista os CSVs da pasta, inclusive nas subpastas por detector (RID, UV_210 ...)."""
         d = self.var_chrom.get()
         self.lb_files.delete(0, "end")
-        for p in sorted(glob.glob(os.path.join(d, "*.csv"))):
-            self.lb_files.insert("end", os.path.basename(p))
+        achados = glob.glob(os.path.join(d, "*.csv")) + glob.glob(os.path.join(d, "*", "*.csv"))
+        for p in sorted(achados):
+            self.lb_files.insert("end", os.path.relpath(p, d))
 
     def _add_analito(self):
         nome = self.var_an_nome.get().strip()
@@ -347,6 +355,7 @@ class App(tk.Tk):
             "tol": float(self.var_tol.get().replace(",", ".")),
             "fit_b": self.var_fit_b.get(),
             "extra_window": self.cfg["individual_fit"].get("extra_window", 10),
+            "fit_mode": self.cfg["individual_fit"].get("fit_mode", "individual"),
             "distance": self.cfg["individual_fit"]["peaks"].get("distance", 1),
         }
 
@@ -355,8 +364,9 @@ class App(tk.Tk):
         t, y = io.load_chromatogram(path)
         pk = {"method": "prominence", "prominence": o["prominence"], "distance": o["distance"]}
         idxs = peaks.detect(y, pk)
-        return fitting.fit_peaks_individual(
-            t, y, idxs, model_name=o["model"], extra_window=o["extra_window"]
+        return fitting.fit_peaks(
+            t, y, idxs, mode=o["fit_mode"], model_name=o["model"],
+            extra_window=o["extra_window"],
         )
 
     def _calc_curvas(self):
@@ -449,7 +459,8 @@ class App(tk.Tk):
         curves = list(self.curves)
 
         def work():
-            files = sorted(glob.glob(os.path.join(d, "*.csv")))
+            files = sorted(glob.glob(os.path.join(d, "*.csv"))
+                           + glob.glob(os.path.join(d, "*", "*.csv")))
             self.log(f"Calculando concentrações de {len(files)} amostra(s)...")
             linhas = []
             for f in files:
@@ -495,5 +506,9 @@ class App(tk.Tk):
             self.log(f"Salvo: {p}")
 
 
+def main(argv=None):
+    App(load_config_from_args(argv, __doc__)).mainloop()
+
+
 if __name__ == "__main__":
-    App().mainloop()
+    main()

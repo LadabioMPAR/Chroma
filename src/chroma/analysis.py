@@ -1,4 +1,4 @@
-"""Análise travada (calibrar + analisar) — usada por scripts/analisar.py.
+"""Análise travada (calibrar + analisar) — usada pelo comando chroma-analisar.
 
 Duas funções, que a ferramenta `analisar` encadeia, mas que também podem ser
 usadas separadamente na biblioteca:
@@ -98,6 +98,7 @@ def analyze_samples(
     theta,
     model_name="gamma",
     extra_window=10,
+    fit_mode="individual",
     plots_dir=None,
     fits_dir=None,
     residuos_dir=None,
@@ -125,12 +126,13 @@ def analyze_samples(
             print(f"Nenhum pico encontrado em {nome}")
             continue
 
-        peak_results = fitting.fit_peaks_individual(
-            time, signal, idxs, model_name=model_name,
+        peak_results = fitting.fit_peaks(
+            time, signal, idxs, mode=fit_mode, model_name=model_name,
             extra_window=extra_window, fixed={"k": k, "theta": theta},
         )
 
-        fit_total = np.sum([pr["curve"] for pr in peak_results], axis=0)
+        fit_total = (np.sum([pr["curve"] for pr in peak_results], axis=0)
+                     + fitting.local_baseline_curve(time, peak_results))
 
         if fits_dir:
             fit_df = pd.DataFrame({"time": time, "signal": signal, "fit_total": fit_total})

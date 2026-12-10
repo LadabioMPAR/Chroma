@@ -1,0 +1,94 @@
+# ============================================================
+#  Exemplo autocontido do Chroma: padrões de glicose, celobiose
+#  e xilose injetados em 4 volumes (5, 10, 20 e 40 uL).
+#
+#  Rode a partir da raiz do repositório:
+#      chroma-ajuste      --config examples/padroes_hplc/config.toml
+#      chroma-calibracao  --config examples/padroes_hplc/config.toml
+#      chroma-quantificar --config examples/padroes_hplc/config.toml
+#
+#  Caminhos relativos são resolvidos a partir da pasta deste arquivo.
+#  As saídas vão para saidas/ (não versionada).
+# ============================================================
+
+[paths]
+raw_cdf       = "cdf"                 # (não usado neste exemplo)
+chromatograms = "cromatogramas"       # CSVs (colunas: time, signal)
+plots         = "saidas/plots"
+results       = "saidas/resultados"
+summary_csv   = "saidas/resultados/resumo.csv"
+
+
+# 1) chroma-ajuste: área de cada pico (todos os parâmetros livres)
+[individual_fit]
+model        = "gamma"
+extra_window = 10
+randomize_k  = false
+
+[individual_fit.peaks]
+method     = "prominence"
+prominence = 0.1
+distance   = 1
+
+[[individual_fit.inputs]]
+dir = "cromatogramas"
+
+
+# 2) chroma-calibracao: reta concentração (g/L) = a·área + b
+#    Convenção: a injeção de 20 uL vale a concentração nominal do padrão;
+#    5, 10 e 40 uL valem 1/4, 1/2 e 2x dela.
+[calibration]
+areas_csv      = "saidas/resultados/parametros_ajuste_gamma_cromatogramas.csv"
+fit_intercept  = false
+peak_tolerance = 0.35
+output_csv     = "saidas/resultados/calibracao.csv"
+output_txt     = "saidas/resultados/calibracao.txt"
+plots_dir      = "saidas/plots/calibracao"
+
+[[calibration.analytes]]
+name      = "Glicose"
+peak_time = 11.4
+points = [
+  { file = "Glic_3gl_5.csv",  concentration = 0.75 },
+  { file = "Glic_3gl_10.csv", concentration = 1.5 },
+  { file = "Glic_3gl_20.csv", concentration = 3 },
+  { file = "Glic_3gl_40.csv", concentration = 6 },
+]
+
+[[calibration.analytes]]
+name      = "Celobiose"
+peak_time = 9.3
+points = [
+  { file = "Celob_1gl_5.csv",  concentration = 0.25 },
+  { file = "Celob_1gl_10.csv", concentration = 0.5 },
+  { file = "Celob_1gl_20.csv", concentration = 1 },
+  { file = "Celob_1gl_40.csv", concentration = 2 },
+]
+
+[[calibration.analytes]]
+name      = "Xilose"
+peak_time = 12.2
+points = [
+  { file = "Xil_1gl_5.csv",  concentration = 0.25 },
+  { file = "Xil_1gl_10.csv", concentration = 0.5 },
+  { file = "xil_1gl_20.csv", concentration = 1 },
+  { file = "xil_1gl_40.csv", concentration = 2 },
+]
+
+
+# 3) chroma-quantificar: aplica as curvas a uma pasta de amostras.
+#    Aqui as "amostras" são os próprios padrões — um teste de sanidade:
+#    as concentrações calculadas devem reproduzir os valores nominais.
+[quantify]
+chromatograms_root = "cromatogramas"
+curves_txt     = "saidas/resultados/calibracao.txt"
+model          = "gamma"
+extra_window   = 10
+peak_tolerance = 0.35
+output_csv     = "saidas/resultados/concentracoes.csv"
+plots_subdir   = "quantificacao"
+
+[quantify.peaks]
+method     = "prominence"
+prominence = 0.1
+distance   = 1

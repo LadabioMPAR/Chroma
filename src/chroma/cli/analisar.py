@@ -11,22 +11,21 @@ estimativa é pulada e esses valores são usados direto — útil para reaprovei
 uma calibração anterior.
 
 Uso:
-    python scripts/analisar.py
+    chroma-analisar [--config config.toml]
 """
 
 import os
-import sys
 import warnings
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from chroma.cli import load_config_from_args
 from chroma import config, analysis
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 
-def main():
-    cfg = config.load_config()
+def main(argv=None):
+    cfg = load_config_from_args(argv, __doc__)
     a = cfg["analysis"]
     model_name = a.get("model", "gamma")
 
@@ -61,6 +60,7 @@ def main():
     df = analysis.analyze_samples(
         a["samples_glob"], a["sample_peaks"], k, theta,
         model_name=model_name, extra_window=a.get("extra_window", 10),
+        fit_mode=a.get("fit_mode", "individual"),
         plots_dir=plots_dir,
         fits_dir=os.path.join(plots_dir, "fits"),
         residuos_dir=os.path.join(plots_dir, "residuos"),

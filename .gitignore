@@ -70,10 +70,13 @@ venv.bak/
 Thumbs.db
 
 # Segredos / credenciais — NUNCA versionar
-exporter/credenciais-api.json
+tools/exporter/credenciais-api.json
 *credenciais*.json
 *.credentials.json
 
 # Project specific (generated output)
 outputs/
 
+
+# Saídas dos exemplos
+examples/**/saidas/

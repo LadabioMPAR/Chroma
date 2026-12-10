@@ -6,18 +6,17 @@ cada um, um CSV com o sinal já corrigido (na coluna `signal`, pronto para as
 outras ferramentas) mais o sinal original e a baseline, além de um gráfico.
 
 Uso:
-    python scripts/corrigir_baseline.py
+    chroma-baseline [--config config.toml]
 """
 
 import os
-import sys
 import glob
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pandas as pd
 from tqdm import tqdm
 
+from chroma.cli import load_config_from_args
 from chroma import config, io, baseline, plotting
 
 
@@ -29,8 +28,8 @@ def _resolver_arquivos(b):
     return sorted(glob.glob(config.resolve(b["input_glob"])))
 
 
-def main():
-    cfg = config.load_config()
+def main(argv=None):
+    cfg = load_config_from_args(argv, __doc__)
     b = cfg["baseline"]
 
     method = b.get("method", "linear")
