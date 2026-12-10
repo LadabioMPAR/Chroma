@@ -1,0 +1,6 @@
+# Curvas de calibracao (Chroma)
+# modelo: concentracao = a * area + b
+# faixa dos padroes: area_min <= area <= area_max
+# colunas (TAB): analito tempo_pico a b R2 n_pontos detector area_min area_max conc_min conc_max
+Glicose	11.48	0.2823927734	0	0.9984556403	8	RID	0.8910440513	35.5335453	0.25	10
+Xilose	12.28	0.2830049511	0	0.9992515372	8	RID	0.8897727007	35.56976181	0.25	10

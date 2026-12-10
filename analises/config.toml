@@ -49,9 +49,9 @@ split = true
 #  livre (gamma, gaussian, emg, egh); não está preso ao gamma.
 # ------------------------------------------------------------
 [individual_fit]
-model        = "gamma"    # qualquer modelo registrado em chroma/models.py
+model        = "emg"    # qualquer modelo registrado em chroma/models.py
 extra_window = 10         # janela de ajuste = ± extra_window * dt
-fit_mode     = "individual"   # "individual": cada pico sozinho numa janela local (original)
+fit_mode     = "cluster"   # "individual": cada pico sozinho numa janela local (original)
                              # "cluster": picos sobrepostos ajustados juntos + reta de
                              #   linha de base local (recomendado p/ picos que se tocam)
 randomize_k  = true       # (só afeta o gamma) k0 = 1.5 + rand()*2
@@ -134,7 +134,7 @@ nit = 80
 #  de um CSV de áreas já gerado (por ajuste_individual ou analisar).
 # ------------------------------------------------------------
 [calibration]
-areas_csv      = "daniel/dcs_250926/results/parametros_ajuste_gamma_RID.csv"
+areas_csv      = "daniel/dcs_250926/results/parametros_ajuste_emg_RID.csv"
 fit_intercept  = false    # b=0 (reta pela origem) por padrão; true para estimar b
 peak_tolerance = 0.35     # casa o pico ao analito se |tempo_pico - peak_time| <= tolerância
 output_csv     = "daniel/dcs_250926/results/calibracao.csv"
@@ -203,9 +203,9 @@ samples = [
   "B14_DCS.csv"
 ]
 curves_txt     = "daniel/dcs_250926/results/calibracao.txt"
-model          = "gamma"
+model          = "emg"
 extra_window   = 10
-fit_mode     = "individual"   # "individual": cada pico sozinho numa janela local (original)
+fit_mode     = "cluster"   # "individual": cada pico sozinho numa janela local (original)
                              # "cluster": picos sobrepostos ajustados juntos + reta de
                              #   linha de base local (recomendado p/ picos que se tocam)
 peak_tolerance = 0.35

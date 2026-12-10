@@ -1,0 +1,240 @@
+# ============================================================
+#  Configuração central do Chroma
+#
+#  As ferramentas em scripts/ são INDEPENDENTES — cada uma faz
+#  uma coisa e opera sobre CSVs. Não há uma ordem obrigatória;
+#  use a que precisar. Cada bloco abaixo configura uma ferramenta.
+#
+#  Caminhos relativos são resolvidos a partir da raiz do repo.
+#
+#  Cada conjunto de análises mora na sua própria pasta, para não
+#  misturar resultados: chris/... é de outra pessoa (não mexer);
+#  as análises desta corrida ficam em daniel/corrida_21_09_26/.
+# ============================================================
+
+[paths]
+raw_cdf       = "data/corrida 21_09_26"   # arquivos .cdf do HPLC
+chromatograms = "daniel/corrida_21_09_26/chromatograms"   # CSVs (colunas: time, signal)
+plots         = "daniel/corrida_21_09_26/plots"        # gráficos gerados
+results       = "daniel/corrida_21_09_26/results"      # CSVs de resultados
+summary_csv   = "daniel/corrida_21_09_26/results/resumo.csv"
+
+
+# ------------------------------------------------------------
+#  Ferramenta: ler_cdf.py  —  converte .cdf em CSV + PNG + resumo.
+# ------------------------------------------------------------
+[read_cdf]
+# Uma injeção no HPLC gera um .cdf POR DETECTOR, todos com o mesmo
+# sample_name. Com split = true, cada detector vai para a sua própria
+# subpasta dentro de [paths].chromatograms e de [paths].plots.
+split = true
+
+# Mapeia o `detector_name` gravado no .cdf -> nome da subpasta.
+# Os canais desta corrida (21_09_26):
+#   "410"       -> índice de refração (unidade MV)
+#   "W2489 ChA" -> UV, canal A (unidade AU)
+#   "W2489 ChB" -> UV, canal B (unidade AU)
+# O .cdf NÃO grava o comprimento de onda, só o canal; a associação
+# canal -> nm abaixo foi confirmada no equipamento (ChA = 210, ChB = 280).
+[read_cdf.detectors]
+"410"       = "RID"
+"W2489 ChA" = "UV_210"
+"W2489 ChB" = "UV_280"
+
+
+# ------------------------------------------------------------
+#  Ferramenta: ajuste_individual.py  —  estima a área dos picos
+#  ajustando cada um com TODOS os parâmetros livres. O modelo é
+#  livre (gamma, gaussian, ...); não está preso ao gamma.
+# ------------------------------------------------------------
+[individual_fit]
+model        = "gamma"    # qualquer modelo registrado em chroma/models.py
+extra_window = 10         # janela de ajuste = ± extra_window * dt
+randomize_k  = true       # (só afeta o gamma) k0 = 1.5 + rand()*2
+
+[individual_fit.peaks]      # detecção padrão, usada quando a entrada não traz a sua
+method     = "prominence"   # find_peaks(prominence=..., distance=...)
+prominence = 0.1
+distance   = 1
+
+# Uma entrada por pasta a ajustar. Cada uma pode ter o seu bloco `peaks`:
+# o RID desta corrida tem picos na casa das dezenas de mV, o UV na casa dos
+# 0,02 AU — com um único `prominence` um dos dois sai errado (0.1 não acha
+# nada no UV; 0.01 no RID pega ~16 picos de ruído).
+[[individual_fit.inputs]]
+dir = "daniel/corrida_21_09_26/chromatograms/RID"
+
+[[individual_fit.inputs]]
+dir = "daniel/corrida_21_09_26/chromatograms/UV_280"
+[individual_fit.inputs.peaks]
+method     = "prominence"
+prominence = 0.01
+distance   = 1
+
+# ------------------------------------------------------------
+#  Ferramenta: analisar.py  —  calibra k e theta nos PADRÕES
+#  (ajuste global, exige gamma) e analisa as AMOSTRAS com esses
+#  k e theta travados, exportando as áreas.
+# ------------------------------------------------------------
+[analysis]
+# Idem: inclua o detector na rota, p.ex.
+#   "daniel/corrida_21_09_26/chromatograms/RID/*.csv"
+standards_glob = "data/chromatograms/pad_e09/*.csv"   # padrões (p/ estimar k, theta)
+samples_glob   = "data/chromatograms/pad_e09/*.csv"   # amostras a analisar (travado)
+model          = "gamma"
+extra_window   = 10
+
+# k e theta: "auto" estima dos padrões (standards_glob);
+# ou escreva números (p.ex. de uma calibração anterior) para pular a estimativa.
+k     = "auto"
+theta = "auto"
+
+k0     = 5.0     # chute inicial de k na estimativa global
+theta0 = 0.2     # chute inicial de theta
+
+report_csv = "daniel/corrida_21_09_26/results/relatorio_picos.csv"   # picos dos padrões
+ktheta_out = "daniel/corrida_21_09_26/results/k_theta.json"          # k, theta estimados
+
+[analysis.standards_peaks]   # detecção nos PADRÕES (p/ estimar k, theta)
+method     = "relative_height"   # find_peaks(height=max(y)*height_rel, distance=...)
+height_rel = 0.1
+distance   = 5
+
+[analysis.sample_peaks]      # detecção nas AMOSTRAS (ajuste travado)
+method     = "prominence"
+prominence = 0.01
+distance   = 1
+
+
+# ------------------------------------------------------------
+#  Ferramenta: corrigir_baseline.py  —  corrige a linha de base
+#  de espectros específicos (por glob OU lista) e salva CSVs
+#  corrigidos (coluna `signal` já corrigida) + gráficos.
+# ------------------------------------------------------------
+[baseline]
+input_glob = "data/chromatograms/Wilhamis_CRA14_XOS/*.csv"   # espectros a corrigir
+# Alternativa: em vez de input_glob, liste arquivos específicos (tem prioridade):
+# files = [
+#   "data/chromatograms/Wilhamis_CRA14_XOS/CRA14_F2.csv",
+#   "data/chromatograms/Wilhamis_CRA14_XOS/CRA14_F44.csv",
+# ]
+method     = "beads"          # "linear" ou "beads"
+output_dir = "data/chromatograms/corrigidos"
+plots_dir  = "daniel/corrida_21_09_26/plots/baseline"
+
+[baseline.beads]    # parâmetros do BEADS (usados quando method = "beads")
+lam = 1e6
+fc  = 0.015
+r   = 0.05
+nit = 80
+
+
+# ------------------------------------------------------------
+#  Ferramenta: curva_calibracao.py  —  monta retas de calibração
+#  concentração = a·área + b (b=0 por padrão) por analito, a partir
+#  de um CSV de áreas já gerado (por ajuste_individual ou analisar).
+# ------------------------------------------------------------
+[calibration]
+areas_csv      = "daniel/corrida_21_09_26/results/parametros_ajuste_gamma_RID_UV_280.csv"
+fit_intercept  = false    # b=0 (reta pela origem) por padrão; true para estimar b
+peak_tolerance = 0.35     # casa o pico ao analito se |tempo_pico - peak_time| <= tolerância
+output_csv     = "daniel/corrida_21_09_26/results/calibracao.csv"
+output_txt     = "daniel/corrida_21_09_26/results/calibracao.txt"   # curvas em txt (p/ outro script consumir)
+plots_dir      = "daniel/corrida_21_09_26/plots/calibracao"
+
+# Um bloco por analito: nome, tempo do pico, DETECTOR e os pontos da curva.
+#
+# As concentrações abaixo já estão escaladas pelo volume injetado: a injeção de
+# 20 uL corresponde à concentração nominal do padrão, e 5 / 10 / 40 uL valem
+# 1/4, 1/2 e 2x dela. Massa injetada proporcional ao volume, mesma área por
+# unidade de massa — é a mesma curva, com 4 pontos por padrão.
+#
+# Tempos medidos nos padrões desta corrida:
+#   glicose 11.48 e xilose 12.28 no RID; HMF 34.73 e furfural 49.32 no UV_280.
+
+[[calibration.analytes]]
+name      = "Glicose"
+peak_time = 11.48
+detector  = "RID"
+points = [
+  { file = "GLICOSE 1 gL 5 uL.csv", concentration = 0.25 },
+  { file = "GLICOSE 1 gL 10 uL.csv", concentration = 0.5 },
+  { file = "GLICOSE 1 gL 20 uL.csv", concentration = 1.0 },
+  { file = "GLICOSE 1 gL 40 uL.csv", concentration = 2.0 },
+  { file = "Glic_5gl_Paulo.csv", concentration = 1.25 },
+  { file = "Glic_5gl_Paulo_1.csv", concentration = 2.5 },
+  { file = "Glic_5gl_Paulo_2.csv", concentration = 5.0 },
+  { file = "Glic_5gl_Paulo_3.csv", concentration = 10.0 },
+]
+
+[[calibration.analytes]]
+name      = "Xilose"
+peak_time = 12.28
+detector  = "RID"
+points = [
+  { file = "XILOSE 1 gL 5 uL.csv", concentration = 0.25 },
+  { file = "XILOSE 1 gL 10 uL.csv", concentration = 0.5 },
+  { file = "XILOSE 1 gL 20 uL.csv", concentration = 1.0 },
+  { file = "XILOSE 1 gL 40 uL.csv", concentration = 2.0 },
+  { file = "XYL_5gl_Paulo.csv", concentration = 1.25 },
+  { file = "XYL_5gl_Paulo_1.csv", concentration = 2.5 },
+  { file = "XYL_5gl_Paulo_2.csv", concentration = 5.0 },
+  { file = "XYL_5gl_Paulo_3.csv", concentration = 10.0 },
+]
+
+[[calibration.analytes]]
+name      = "HMF"
+peak_time = 34.73
+detector  = "UV_280"
+points = [
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 5 uL.csv", concentration = 0.025 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 10 uL.csv", concentration = 0.05 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 20 uL.csv", concentration = 0.1 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 40 uL.csv", concentration = 0.2 },
+]
+
+[[calibration.analytes]]
+name      = "Furfural"
+peak_time = 49.32
+detector  = "UV_280"
+points = [
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 5 uL.csv", concentration = 0.075 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 10 uL.csv", concentration = 0.15 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 20 uL.csv", concentration = 0.3 },
+  { file = "HMF 0.1 gL FURFURAL 0.3 gL 40 uL.csv", concentration = 0.6 },
+]
+
+# ------------------------------------------------------------
+#  Ferramenta: calcular_concentracoes.py  —  varre uma pasta de
+#  amostras, ajusta os picos e calcula a concentração de cada
+#  analito aplicando as curvas de calibração (calibracao.txt).
+# ------------------------------------------------------------
+[quantify]
+# Raiz das pastas de cromatograma; o detector de cada analito vem da curva.
+chromatograms_root = "daniel/corrida_21_09_26/chromatograms"
+# Amostras a quantificar (o mesmo nome é buscado na pasta de cada detector).
+samples        = ["D1-C.csv", "D2-C.csv", "D3-C.csv"]
+curves_txt     = "daniel/corrida_21_09_26/results/calibracao.txt"      # curvas (de curva_calibracao.py)
+model          = "gamma"
+extra_window   = 10
+peak_tolerance = 0.35     # casa o pico ao analito se |tempo_pico - peak_time| <= tolerância
+# Area a menos deste fator de uma das pontas da curva vira aviso "limite":
+# esta dentro dos padroes, mas encostada, onde a reta erra mais.
+borderline_factor = 1.25
+output_csv     = "daniel/corrida_21_09_26/results/concentracoes.csv"
+plots_subdir   = "quantificacao"
+# Gera um 2o PNG recortado em [menor tempo - pad, maior tempo + pad] dos
+# analitos daquele detector. Sem isso, no RID a frente de injecao (~20x maior
+# que a glicose) achata os picos de interesse. Comente para desligar.
+zoom_padding   = 3.0
+# analytes = ["Glicose", "Xilose"]   # opcional: só estes; ausente/vazio = todos os da curva
+
+[quantify.peaks]            # detecção padrão
+method     = "prominence"
+prominence = 0.1
+distance   = 1
+
+[quantify.peaks_by_detector.UV_280]   # UV precisa de limiar bem menor
+method     = "prominence"
+prominence = 0.01
+distance   = 1
