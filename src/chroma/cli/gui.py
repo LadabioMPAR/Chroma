@@ -409,15 +409,14 @@ class App(tk.Tk):
                         continue
                     xs.append(area); ys.append(conc)
 
-                if len(xs) < 2:
+                try:
+                    r = calibration.build_curve(an["name"], an["peak_time"], xs, ys,
+                                                fit_intercept=o["fit_b"])
+                except ValueError:
                     self.log(f"  [{an['name']}] pontos insuficientes ({len(xs)}); analito ignorado")
                     continue
-
-                a, b, r2, n = calibration.fit_linear(xs, ys, fit_intercept=o["fit_b"])
-                registros.append({
-                    "analito": an["name"], "tempo_pico": an["peak_time"],
-                    "a_slope": a, "b_intercept": b, "R2": r2, "n_pontos": n,
-                })
+                registros.append(r)
+                a, b, r2, n = r["a_slope"], r["b_intercept"], r["R2"], r["n_pontos"]
                 pdir = config.ensure_dir(os.path.join(self.cfg["paths"]["plots"], "calibracao"))
                 plotting.plot_calibration(xs, ys, a, b, r2, an["name"],
                                           os.path.join(pdir, f"calibracao_{an['name']}.png"))
@@ -431,8 +430,7 @@ class App(tk.Tk):
             return registros
 
         def done(registros):
-            self.curves = [{"analito": r["analito"], "tempo_pico": r["tempo_pico"],
-                            "a": r["a_slope"], "b": r["b_intercept"]} for r in registros]
+            self.curves = list(registros)
             self.tv_curvas.delete(*self.tv_curvas.get_children())
             for r in registros:
                 self.tv_curvas.insert("", "end", values=(
@@ -457,6 +455,9 @@ class App(tk.Tk):
             messagebox.showerror("Erro", "Prominence e tolerância devem ser números.")
             return
         curves = list(self.curves)
+        q = self.cfg.get("quantify", {})
+        fator = float(q.get("dilution_factor", 1.0))
+        borderline = q.get("borderline_factor", 1.0)
 
         def work():
             files = sorted(glob.glob(os.path.join(d, "*.csv"))
@@ -466,10 +467,13 @@ class App(tk.Tk):
             for f in files:
                 prs = self._fit_file(f, o)
                 linha = {"arquivo": os.path.basename(f)}
-                for c in curves:
-                    area = calibration.area_at(prs, c["tempo_pico"], o["tol"])
-                    linha[c["analito"]] = (calibration.apply_curve(area, c["a"], c["b"])
-                                           if area is not None else np.nan)
+                for res in calibration.quantify(prs, curves, o["tol"], dilution_factor=fator,
+                                                borderline_factor=borderline):
+                    an = res["analito"]
+                    linha[an] = res["concentracao"]
+                    linha[f"{an}_faixa"] = calibration.ROTULO_FAIXA[res["status"]]
+                    if res["status"] in ("abaixo", "acima", "limite"):
+                        self.log(f"  {os.path.basename(f)} {an}: {calibration.ROTULO_FAIXA[res['status']]}")
                 linhas.append(linha)
             df = pd.DataFrame(linhas)
             out = config.resolve(self.cfg["quantify"]["output_csv"])
@@ -488,7 +492,8 @@ class App(tk.Tk):
             self.tv_conc.delete(*self.tv_conc.get_children())
             for _, row in df.iterrows():
                 vals = [row["arquivo"]] + [
-                    "—" if pd.isna(row[c]) else f"{row[c]:.4f}" for c in cols[1:]
+                    "—" if pd.isna(row[c]) else (row[c] if isinstance(row[c], str) else f"{row[c]:.4f}")
+                    for c in cols[1:]
                 ]
                 self.tv_conc.insert("", "end", values=vals)
 

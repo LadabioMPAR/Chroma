@@ -37,14 +37,8 @@ from chroma import config, io, peaks, fitting, calibration, plotting
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
-ROTULO_FAIXA = {
-    "ok": "dentro da curva",
-    "limite": "no limite inferior/superior da curva",
-    "abaixo": "ABAIXO do menor padrao",
-    "acima": "ACIMA do maior padrao",
-    "ausente": "pico nao encontrado",
-    "?": "faixa da curva desconhecida",
-}
+# Texto da coluna *_faixa do CSV, por status de calibration.quantify
+ROTULO_FAIXA = calibration.ROTULO_FAIXA
 
 
 def main(argv=None):
@@ -119,30 +113,30 @@ def main(argv=None):
             )
 
             rotulos = [None] * len(peak_results)
-            for c in curvas_det:
+            resultados_amostra = calibration.quantify(
+                peak_results, curvas_det, tol,
+                dilution_factor=fator, borderline_factor=borderline)
+            for c, res in zip(curvas_det, resultados_amostra):
                 an = c["analito"]
                 if an not in ordem_colunas:
                     ordem_colunas.append(an)
 
-                j = calibration.find_peak(peak_results, c["tempo_pico"], tol)
-                if j is None:
+                status = res["status"]
+                if status == "ausente":
                     linha[an] = np.nan
                     linha[f"{an}_faixa"] = ROTULO_FAIXA["ausente"]
                     avisos.append(f"{nome} [{det}] {an}: nenhum pico a menos de "
                                   f"{tol} min de t={c['tempo_pico']}")
                     continue
 
-                area = float(peak_results[j]["area"])
-                status = calibration.classify_range(
-                    area, c["area_min"], c["area_max"], borderline_factor=borderline)
-                linha[an] = calibration.apply_curve(area, c["a"], c["b"]) * fator
+                area = res["area"]
+                linha[an] = res["concentracao"]
                 linha[f"{an}_faixa"] = ROTULO_FAIXA[status]
                 linha[f"{an}_area"] = area
                 # quantas vezes a area da amostra vale o menor padrao: <1 e
                 # extrapolacao para baixo, ~1 e borda, >>1 e interpolacao folgada
-                linha[f"{an}_x_menor_padrao"] = (
-                    area / c["area_min"] if c["area_min"] else float("nan"))
-                rotulos[j] = an
+                linha[f"{an}_x_menor_padrao"] = res["x_menor_padrao"]
+                rotulos[res["peak_index"]] = an
 
                 if status == "limite":
                     avisos.append(

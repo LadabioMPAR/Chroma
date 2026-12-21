@@ -6,12 +6,30 @@ Por padrão b = 0 (reta pela origem); há opção de estimar b.
 As áreas vêm de um CSV já gerado por outra ferramenta (ajuste_individual ou
 analisar), que tenha as colunas `arquivo`, `tempo_pico` e `area`. Casa-se cada
 analito ao pico pelo tempo de retenção e cada padrão à sua concentração.
+
+Fluxo completo, igual nas ferramentas chroma-* e na GUI:
+
+    build_curve / build_curves_from_areas   padrões -> curvas (com a faixa)
+    save_txt / load_curves                  curvas <-> calibracao.txt
+    quantify                                picos de uma amostra -> concentrações
+                                            com o julgamento de faixa
 """
 
 import os
 import numpy as np
 
 TAB = "\t"
+
+# Texto do julgamento de faixa, por status de `classify_range` / `quantify`
+# (é o que vai na coluna *_faixa do concentracoes.csv).
+ROTULO_FAIXA = {
+    "ok": "dentro da curva",
+    "limite": "no limite inferior/superior da curva",
+    "abaixo": "ABAIXO do menor padrao",
+    "acima": "ACIMA do maior padrao",
+    "ausente": "pico nao encontrado",
+    "?": "faixa da curva desconhecida",
+}
 
 
 def fit_linear(x, y, fit_intercept=False):
@@ -39,6 +57,12 @@ def fit_linear(x, y, fit_intercept=False):
     return float(a), float(b), float(r2), int(n)
 
 
+def _num(x):
+    """Float em texto sem perder precisão (repr devolve o menor texto que lê de
+    volta o mesmo float: 0.75 continua 0.75)."""
+    return repr(float(x))
+
+
 def save_txt(path, registros):
     """Grava as curvas num .txt tab-delimitado, para outro script consumir.
 
@@ -48,6 +72,10 @@ def save_txt(path, registros):
 
     area_min/area_max delimitam a faixa COBERTA pelos padroes. Uma amostra com
     area fora dela e extrapolacao, nao interpolacao (ver classify_range).
+
+    Os numeros sao gravados com precisao total (a menor representacao que volta
+    ao mesmo float). Arredondar area_min/area_max fazia o proprio padrao da
+    ponta cair fora da faixa quando quantificado como amostra.
     """
     header = [
         "# Curvas de calibracao (Chroma)",
@@ -61,15 +89,15 @@ def save_txt(path, registros):
         lines.append(TAB.join([
             str(r["analito"]),
             f"{r['tempo_pico']}",
-            f"{r['a_slope']:.10g}",
-            f"{r['b_intercept']:.10g}",
-            f"{r['R2']:.10g}",
+            _num(r["a_slope"]),
+            _num(r["b_intercept"]),
+            _num(r["R2"]),
             str(r["n_pontos"]),
             str(r.get("detector", "")),
-            f"{float(r.get('area_min', float('nan'))):.10g}",
-            f"{float(r.get('area_max', float('nan'))):.10g}",
-            f"{float(r.get('conc_min', float('nan'))):.10g}",
-            f"{float(r.get('conc_max', float('nan'))):.10g}",
+            _num(r.get("area_min", float("nan"))),
+            _num(r.get("area_max", float("nan"))),
+            _num(r.get("conc_min", float("nan"))),
+            _num(r.get("conc_max", float("nan"))),
         ]))
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")
@@ -115,7 +143,7 @@ def apply_curve(area, a, b):
     return a * area + b
 
 
-def classify_range(area, area_min, area_max, borderline_factor=1.0):
+def classify_range(area, area_min, area_max, borderline_factor=1.0, rtol=1e-9):
     """Diz se `area` cai na faixa coberta pelos padrões da curva.
 
     Devolve "abaixo"/"acima" (extrapolação), "limite" (dentro, mas encostado
@@ -126,6 +154,10 @@ def classify_range(area, area_min, area_max, borderline_factor=1.0):
     fator dessa magnitude de uma das pontas. Encostada no menor padrão, a reta
     é justamente onde erra mais (o menor padrão tem o pior sinal/ruído), então
     o resultado merece ressalva mesmo sem ser extrapolação.
+
+    `rtol` é a folga relativa nas pontas: uma área igual à do padrão da ponta
+    conta como dentro mesmo que a faixa tenha sido lida de um calibracao.txt
+    antigo, gravado com 10 algarismos.
     """
     if area is None:
         return "?"
@@ -133,9 +165,9 @@ def classify_range(area, area_min, area_max, borderline_factor=1.0):
         return "?"
     if np.isnan(area_min) or np.isnan(area_max):
         return "?"
-    if area < area_min:
+    if area < area_min - rtol * abs(area_min):
         return "abaixo"
-    if area > area_max:
+    if area > area_max + rtol * abs(area_max):
         return "acima"
     f = float(borderline_factor or 1.0)
     if f > 1.0 and (area < area_min * f or area > area_max / f):
@@ -205,3 +237,124 @@ def match_area(areas_df, arquivo, peak_time, tolerance, detector=None):
     if np.isnan(area):
         return None, "pico casado tem área NaN (ajuste falhou)"
     return area, None
+
+
+# ============================================================
+#  Montar curvas e quantificar amostras
+#  (usados pelas ferramentas chroma-calibracao / chroma-quantificar e pela GUI)
+# ============================================================
+def build_curve(analito, tempo_pico, areas, concentracoes, fit_intercept=False, detector=""):
+    """Ajusta a reta de um analito a partir dos padrões.
+
+    `areas` e `concentracoes` são as listas pareadas (área do pico do analito
+    em cada padrão, concentração nominal do analito naquele padrão).
+
+    Devolve o registro da curva no formato que `save_txt` grava e que vira o
+    calibracao.csv: analito, tempo_pico, a_slope, b_intercept, R2, n_pontos,
+    detector e a faixa coberta pelos padrões (area_min, area_max, conc_min,
+    conc_max). Levanta ValueError com menos de 2 pontos.
+    """
+    xs = [float(x) for x in areas]
+    ys = [float(y) for y in concentracoes]
+    if len(xs) != len(ys):
+        raise ValueError(f"{analito}: {len(xs)} área(s) para {len(ys)} concentração(ões).")
+    if len(xs) < 2:
+        raise ValueError(f"{analito}: a reta precisa de ao menos 2 padrões (há {len(xs)}).")
+    a, b, r2, n = fit_linear(xs, ys, fit_intercept=fit_intercept)
+    return {
+        "analito": analito, "tempo_pico": float(tempo_pico),
+        "a_slope": a, "b_intercept": b, "R2": r2, "n_pontos": n,
+        "detector": detector or "",
+        # faixa coberta pelos padrões: fora dela, quantificar é extrapolar
+        "area_min": min(xs), "area_max": max(xs),
+        "conc_min": min(ys), "conc_max": max(ys),
+    }
+
+
+def build_curves_from_areas(areas_df, analytes, tolerance, fit_intercept=False):
+    """Monta as curvas de todos os analitos a partir de um CSV de áreas.
+
+    `areas_df` é o CSV gerado por chroma-ajuste / chroma-analisar (colunas
+    `arquivo`, `tempo_pico`, `area` e, opcionalmente, `detector`).
+    `analytes` é a lista de [[calibration.analytes]] do config: cada item com
+    `name`, `peak_time`, `points` = [{file, concentration}, ...] e, opcional,
+    `detector`. Cada padrão é casado ao pico mais próximo de `peak_time`,
+    dentro de `tolerance`.
+
+    Devolve (curvas, pontos, avisos):
+        curvas  registros de `build_curve`, um por analito com 2+ pontos;
+        pontos  {analito: (areas, concentracoes)} das curvas montadas;
+        avisos  mensagens dos padrões e analitos que ficaram de fora.
+    """
+    curvas, pontos, avisos = [], {}, []
+    for an in analytes:
+        nome = an["name"]
+        peak_time = float(an["peak_time"])
+        detector = an.get("detector", "")
+        xs, ys = [], []
+        for pt in an["points"]:
+            area, err = match_area(areas_df, pt["file"], peak_time, tolerance,
+                                   detector=detector or None)
+            if err:
+                avisos.append(f"[{nome}] pulando '{pt['file']}': {err}")
+                continue
+            xs.append(area)
+            ys.append(float(pt["concentration"]))
+        try:
+            curvas.append(build_curve(nome, peak_time, xs, ys,
+                                      fit_intercept=fit_intercept, detector=detector))
+        except ValueError:
+            avisos.append(f"[{nome}] pontos validos insuficientes ({len(xs)}); analito ignorado.")
+            continue
+        pontos[nome] = (xs, ys)
+    return curvas, pontos, avisos
+
+
+def _coefs(curve):
+    """(a, b) de uma curva, no formato de `load_curves` (a, b) ou no de
+    `build_curve` (a_slope, b_intercept)."""
+    if "a" in curve:
+        return float(curve["a"]), float(curve.get("b", 0.0))
+    return float(curve["a_slope"]), float(curve.get("b_intercept", 0.0))
+
+
+def quantify(peak_results, curves, tolerance, dilution_factor=1.0, borderline_factor=1.0):
+    """Aplica as curvas aos picos ajustados de UMA amostra.
+
+    `peak_results` é a saída de `fitting.fit_peaks`; `curves`, curvas de
+    `load_curves` ou de `build_curve`. Cada analito é casado ao pico mais
+    próximo do seu `tempo_pico`, dentro de `tolerance`.
+
+    Devolve uma lista, na ordem de `curves`, com um dict por analito:
+        analito
+        status          "ok", "limite", "abaixo", "acima", "?" (faixa da curva
+                        desconhecida) ou "ausente" (nenhum pico perto)
+        peak_index      posição, em `peak_results`, do pico usado (None se ausente)
+        area            área do pico (NaN se ausente)
+        concentracao    a·área + b, vezes `dilution_factor` (NaN se ausente)
+        x_menor_padrao  área / área do menor padrão (NaN se ausente)
+
+    O fator de diluição entra só na concentração: a área e o julgamento de
+    faixa continuam se referindo ao que foi de fato injetado.
+    """
+    nan = float("nan")
+    saida = []
+    for c in curves:
+        j = find_peak(peak_results, c["tempo_pico"], tolerance)
+        if j is None:
+            saida.append({"analito": c["analito"], "status": "ausente", "peak_index": None,
+                          "area": nan, "concentracao": nan, "x_menor_padrao": nan})
+            continue
+        a, b = _coefs(c)
+        area = float(peak_results[j]["area"])
+        area_min = c.get("area_min", nan)
+        saida.append({
+            "analito": c["analito"],
+            "status": classify_range(area, area_min, c.get("area_max", nan),
+                                     borderline_factor=borderline_factor),
+            "peak_index": j,
+            "area": area,
+            "concentracao": apply_curve(area, a, b) * float(dilution_factor),
+            "x_menor_padrao": area / area_min if area_min else nan,
+        })
+    return saida
