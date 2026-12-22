@@ -39,35 +39,15 @@ def main(argv=None):
     print(f"Áreas: {config.resolve(c['areas_csv'])}")
     print(f"Reta: concentração = a·área + b   (b {'estimado' if fit_intercept else '= 0'})\n")
 
-    registros = []
-    for an in c["analytes"]:
-        nome = an["name"]
-        peak_time = float(an["peak_time"])
-        detector = an.get("detector", "")
+    registros, pontos, avisos = calibration.build_curves_from_areas(
+        areas_df, c["analytes"], tol, fit_intercept=fit_intercept, cfg=cfg)
+    for aviso in avisos:
+        print(f"  {aviso}")
 
-        xs, ys = [], []   # x = area, y = concentracao
-        for pt in an["points"]:
-            area, err = calibration.match_area(
-                areas_df, pt["file"], peak_time, tol, detector=detector or None)
-            if err:
-                print(f"  [{nome}] pulando '{pt['file']}': {err}")
-                continue
-            xs.append(area)
-            ys.append(float(pt["concentration"]))
-
-        if len(xs) < 2:
-            print(f"  [{nome}] pontos validos insuficientes ({len(xs)}); analito ignorado.")
-            continue
-
-        a, b, r2, n = calibration.fit_linear(xs, ys, fit_intercept=fit_intercept)
-        registros.append({
-            "analito": nome, "tempo_pico": peak_time,
-            "a_slope": a, "b_intercept": b, "R2": r2, "n_pontos": n,
-            "detector": detector,
-            # faixa coberta pelos padroes: fora dela, quantificar e extrapolar
-            "area_min": min(xs), "area_max": max(xs),
-            "conc_min": min(ys), "conc_max": max(ys),
-        })
+    for r in registros:
+        nome, detector = r["analito"], r["detector"]
+        a, b, r2, n = r["a_slope"], r["b_intercept"], r["R2"], r["n_pontos"]
+        xs, ys = pontos[nome]
 
         plotting.plot_calibration(
             xs, ys, a, b, r2, nome,
