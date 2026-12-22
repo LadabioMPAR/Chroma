@@ -18,6 +18,8 @@ Fluxo completo, igual nas ferramentas chroma-* e na GUI:
 import os
 import numpy as np
 
+from chroma import edits
+
 TAB = "\t"
 
 # Texto do julgamento de faixa, por status de `classify_range` / `quantify`
@@ -28,6 +30,7 @@ ROTULO_FAIXA = {
     "abaixo": "ABAIXO do menor padrao",
     "acima": "ACIMA do maior padrao",
     "ausente": "pico nao encontrado",
+    "retirado": "marcado como ausente",
     "?": "faixa da curva desconhecida",
 }
 
@@ -271,7 +274,7 @@ def build_curve(analito, tempo_pico, areas, concentracoes, fit_intercept=False, 
     }
 
 
-def build_curves_from_areas(areas_df, analytes, tolerance, fit_intercept=False):
+def build_curves_from_areas(areas_df, analytes, tolerance, fit_intercept=False, cfg=None):
     """Monta as curvas de todos os analitos a partir de um CSV de áreas.
 
     `areas_df` é o CSV gerado por chroma-ajuste / chroma-analisar (colunas
@@ -279,7 +282,11 @@ def build_curves_from_areas(areas_df, analytes, tolerance, fit_intercept=False):
     `analytes` é a lista de [[calibration.analytes]] do config: cada item com
     `name`, `peak_time`, `points` = [{file, concentration}, ...] e, opcional,
     `detector`. Cada padrão é casado ao pico mais próximo de `peak_time`,
-    dentro de `tolerance`.
+    dentro de `tolerance`. Um ponto com `exclude = true` fica fora da reta.
+
+    Com `cfg`, valem as correções de [peak_edits] (ver `chroma.edits`): um
+    padrão em que o analito foi marcado como ausente sai da reta, e um com o
+    pico escolhido à mão usa a área daquele pico.
 
     Devolve (curvas, pontos, avisos):
         curvas  registros de `build_curve`, um por analito com 2+ pontos;
@@ -293,7 +300,17 @@ def build_curves_from_areas(areas_df, analytes, tolerance, fit_intercept=False):
         detector = an.get("detector", "")
         xs, ys = [], []
         for pt in an["points"]:
-            area, err = match_area(areas_df, pt["file"], peak_time, tolerance,
+            if pt.get("exclude"):
+                avisos.append(f"[{nome}] '{pt['file']}' marcado para ficar fora da reta.")
+                continue
+            alvo, tol = peak_time, tolerance
+            ov = edits.analyte_overrides(edits.file_edits(cfg, pt["file"]))
+            if nome in ov:
+                if ov[nome] is None:
+                    avisos.append(f"[{nome}] '{pt['file']}': analito marcado como ausente.")
+                    continue
+                alvo, tol = ov[nome], edits.TIME_MATCH
+            area, err = match_area(areas_df, pt["file"], alvo, tol,
                                    detector=detector or None)
             if err:
                 avisos.append(f"[{nome}] pulando '{pt['file']}': {err}")
@@ -318,7 +335,8 @@ def _coefs(curve):
     return float(curve["a_slope"]), float(curve.get("b_intercept", 0.0))
 
 
-def quantify(peak_results, curves, tolerance, dilution_factor=1.0, borderline_factor=1.0):
+def quantify(peak_results, curves, tolerance, dilution_factor=1.0, borderline_factor=1.0,
+             overrides=None):
     """Aplica as curvas aos picos ajustados de UMA amostra.
 
     `peak_results` é a saída de `fitting.fit_peaks`; `curves`, curvas de
@@ -336,13 +354,22 @@ def quantify(peak_results, curves, tolerance, dilution_factor=1.0, borderline_fa
 
     O fator de diluição entra só na concentração: a área e o julgamento de
     faixa continuam se referindo ao que foi de fato injetado.
+
+    `overrides` ({analito: tempo ou None}, de `edits.analyte_overrides`)
+    escolhe o pico à mão; None dá o status "retirado".
     """
     nan = float("nan")
+    overrides = overrides or {}
     saida = []
     for c in curves:
-        j = find_peak(peak_results, c["tempo_pico"], tolerance)
+        if c["analito"] in overrides and overrides[c["analito"]] is None:
+            j, status = None, "retirado"
+        elif c["analito"] in overrides:
+            j, status = find_peak(peak_results, overrides[c["analito"]], edits.TIME_MATCH), "ausente"
+        else:
+            j, status = find_peak(peak_results, c["tempo_pico"], tolerance), "ausente"
         if j is None:
-            saida.append({"analito": c["analito"], "status": "ausente", "peak_index": None,
+            saida.append({"analito": c["analito"], "status": status, "peak_index": None,
                           "area": nan, "concentracao": nan, "x_menor_padrao": nan})
             continue
         a, b = _coefs(c)

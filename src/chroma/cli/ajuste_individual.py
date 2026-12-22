@@ -26,7 +26,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from chroma.cli import load_config_from_args
-from chroma import config, io, peaks, fitting, plotting
+from chroma import config, io, peaks, fitting, plotting, edits
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -76,6 +76,8 @@ def main(argv=None):
 
             time, signal = io.load_chromatogram(caminho)
             idxs = peaks.detect(signal, entrada["peaks"])
+            # picos marcados/retirados à mão ([peak_edits] do config)
+            idxs = edits.apply_peak_edits(time, signal, idxs, edits.file_edits(cfg, nome))
             if len(idxs) == 0:
                 continue
 

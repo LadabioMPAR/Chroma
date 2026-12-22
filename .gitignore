@@ -30,6 +30,7 @@ MANIFEST
 # PyInstaller
 *.manifest
 *.spec
+!packaging/chroma-app.spec
 
 # Unit test / coverage reports
 htmlcov/

@@ -7,6 +7,9 @@ gráfico ser a única área com cor.
 """
 
 import math
+import os
+
+CHECK_SVG = os.path.join(os.path.dirname(__file__), "check.svg").replace("\\", "/")
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 
@@ -78,6 +81,16 @@ def sig(v):
     return fmt(v, 1 if a >= 100 else 2 if a >= 10 else 3 if a >= 1 else 4 if a >= 0.1 else 5)
 
 
+def pct(frac, d=1):
+    """Fração como porcentagem com sinal: 0.074 -> "+7,4%"."""
+    if frac is None or (isinstance(frac, float) and math.isnan(frac)):
+        return "—"
+    s = fmt(abs(frac) * 100, d)
+    if set(s) <= set("0,."):
+        return s + "%"
+    return ("+" if frac > 0 else "−") + s + "%"
+
+
 def r2(v):
     return fmt(v, 4)
 
@@ -137,6 +150,22 @@ QDoubleSpinBox, QSpinBox {{
 }}
 QDoubleSpinBox:focus, QSpinBox:focus {{ border: 2px solid {INK}; }}
 
+QComboBox {{
+    background: #FFFFFF; border: 1px solid {BORDER}; border-radius: 5px;
+    padding: 3px 8px; min-height: 22px; color: {TEXT};
+}}
+QComboBox:focus {{ border: 2px solid {INK}; }}
+QComboBox QAbstractItemView {{
+    background: #FFFFFF; color: {TEXT}; border: 1px solid {BORDER};
+    selection-background-color: {SELECTED_ROW}; selection-color: {TEXT};
+}}
+QTableWidget::indicator, QCheckBox::indicator {{
+    width: 14px; height: 14px; border: 1px solid #8C949C; border-radius: 3px;
+    background: #FFFFFF;
+}}
+QTableWidget::indicator:checked, QCheckBox::indicator:checked {{
+    background: {INK}; border-color: {INK}; image: url({CHECK_SVG});
+}}
 QListWidget {{
     background: transparent; border: 0; outline: 0;
 }}

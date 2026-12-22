@@ -33,7 +33,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from chroma.cli import load_config_from_args
-from chroma import config, io, peaks, fitting, calibration, plotting
+from chroma import config, io, peaks, fitting, calibration, plotting, edits
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -106,6 +106,8 @@ def main(argv=None):
 
             time, signal = io.load_chromatogram(caminho)
             idxs = peaks.detect(signal, pk)
+            correcoes = edits.file_edits(cfg, nome)
+            idxs = edits.apply_peak_edits(time, signal, idxs, correcoes)
             peak_results = fitting.fit_peaks(
                 time, signal, idxs, mode=q.get("fit_mode", "individual"),
                 model_name=model_name,
@@ -115,18 +117,20 @@ def main(argv=None):
             rotulos = [None] * len(peak_results)
             resultados_amostra = calibration.quantify(
                 peak_results, curvas_det, tol,
-                dilution_factor=fator, borderline_factor=borderline)
+                dilution_factor=fator, borderline_factor=borderline,
+                overrides=edits.analyte_overrides(correcoes))
             for c, res in zip(curvas_det, resultados_amostra):
                 an = c["analito"]
                 if an not in ordem_colunas:
                     ordem_colunas.append(an)
 
                 status = res["status"]
-                if status == "ausente":
+                if status in ("ausente", "retirado"):
                     linha[an] = np.nan
-                    linha[f"{an}_faixa"] = ROTULO_FAIXA["ausente"]
-                    avisos.append(f"{nome} [{det}] {an}: nenhum pico a menos de "
-                                  f"{tol} min de t={c['tempo_pico']}")
+                    linha[f"{an}_faixa"] = ROTULO_FAIXA[status]
+                    if status == "ausente":
+                        avisos.append(f"{nome} [{det}] {an}: nenhum pico a menos de "
+                                      f"{tol} min de t={c['tempo_pico']}")
                     continue
 
                 area = res["area"]

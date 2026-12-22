@@ -10,85 +10,25 @@ mostrar logo onde o ajuste ficou ruim.
 """
 
 from PySide6.QtCore import QObject, QRect, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QBrush, QColor, QFont, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
-    QHeaderView, QLabel, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSpinBox,
-    QStyle, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QHeaderView,
+    QListWidget, QListWidgetItem, QPushButton, QSpinBox, QStyle, QStyledItemDelegate,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from chroma.app import theme
 from chroma.app.plot import ChromatogramPlot
 from chroma.app.project import MODEL_INFO, model_names
+from chroma.app.widgets import (
+    LEFT, RIGHT, Hint, Segmented, box_pixmap, chip, clear_layout, dot_icon, fit_table_height,
+    label, line_pixmap, panel, set_role, side_scroll, table,
+)
 from chroma.models import get_model
 
 ROLE_CHROM = Qt.ItemDataRole.UserRole + 1
 ROLE_HEADER = Qt.ItemDataRole.UserRole + 2
-
-
-# ---------------------------------------------------------------- utilidades
-def label(text="", role=None, muted=False, wrap=False):
-    w = QLabel(text)
-    if role:
-        w.setProperty("role", role)
-    if muted:
-        w.setProperty("muted", True)
-    w.setWordWrap(wrap)
-    return w
-
-
-def panel():
-    f = QFrame()
-    f.setProperty("panel", True)
-    lay = QVBoxLayout(f)
-    lay.setContentsMargins(14, 12, 14, 14)
-    lay.setSpacing(8)
-    return f, lay
-
-
-def dot_icon(color, size=10):
-    pm = QPixmap(size, size)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor(color))
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(0, 0, size, size)
-    p.end()
-    return QIcon(pm)
-
-
-class Segmented(QFrame):
-    """Grupo de botões exclusivos (escolha de uma opção entre poucas)."""
-    changed = Signal(str)
-
-    def __init__(self, options, accessible_name):
-        super().__init__()
-        self.setProperty("segmented", True)
-        self.setAccessibleName(accessible_name)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(3, 3, 3, 3)
-        lay.setSpacing(2)
-        self.group = QButtonGroup(self)
-        self.buttons = {}
-        for key, text in options:
-            b = QPushButton(text)
-            b.setProperty("seg", True)
-            b.setCheckable(True)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.group.addButton(b)
-            self.buttons[key] = b
-            # largura do texto em negrito: marcar o botão não pode cortar o texto
-            bold = QFont(b.font())
-            bold.setBold(True)
-            b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(text) + 26)
-            lay.addWidget(b)
-            b.clicked.connect(lambda _=False, k=key: self.changed.emit(k))
-
-    def set_value(self, key):
-        b = self.buttons.get(key)
-        if b:
-            b.setChecked(True)
+R2_WARN = 0.99
 
 
 class FileDelegate(QStyledItemDelegate):
@@ -117,34 +57,30 @@ class FileDelegate(QStyledItemDelegate):
             f.setPointSizeF(f.pointSizeF() * 1.05)
             p.setFont(f)
             p.setPen(QColor(theme.TEXT))
-            p.drawText(r.adjusted(8, 8, -8, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, header)
+            p.drawText(r.adjusted(8, 8, -8, 0), LEFT, header)
             p.restore()
             return
         chrom = index.data(ROLE_CHROM)
-        if chrom is None:          # linha com o aviso de "nenhuma amostra"
+        if chrom is None:          # linha com um aviso (sem padrões, sem amostras)
             p.restore()
             return
+        proj = self.b.project
         selected = option.state & QStyle.StateFlag.State_Selected
         hover = option.state & QStyle.StateFlag.State_MouseOver
         box = r.adjusted(2, 1, -2, -1)
-        if selected:
-            p.setBrush(QColor(theme.INK))
-        elif hover:
-            p.setBrush(QColor("#E9EDF0"))
-        else:
-            p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.INK) if selected else QColor("#E9EDF0") if hover
+                   else Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(box, 6, 6)
         if option.state & QStyle.StateFlag.State_HasFocus and not selected:
             p.setPen(QColor(theme.INK))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(box, 6, 6)
 
-        # bolinhas dos analitos do padrão
         x = box.left() + 10
         cy = box.center().y()
-        cols = [self.b.project.analyte(a).color for a in chrom.concentrations
-                if self.b.project.analyte(a)] or [theme.NEUTRAL_PEAK]
+        cols = [proj.analyte(a).color for a in chrom.concentrations if proj.analyte(a)] \
+            or [theme.NEUTRAL_PEAK]
         for i, c in enumerate(cols[:3]):
             p.setBrush(QColor(c))
             p.setPen(QColor("#FFFFFF") if selected else Qt.PenStyle.NoPen)
@@ -153,24 +89,24 @@ class FileDelegate(QStyledItemDelegate):
 
         main = QColor("#FFFFFF") if selected else QColor(theme.TEXT)
         sub = QColor("#C9D3E3") if selected else QColor(theme.MUTED)
-        res = self.b.project.cached(chrom)
+        res = proj.cached(chrom)
         r2txt = theme.r2(res.min_r2()) if res is not None else "…"
         fm = p.fontMetrics()
         r2w = fm.horizontalAdvance("0,0000") + 4
+        name = chrom.stem + ("  ✎" if chrom.has_edits else "")
         text_rect = QRect(x, box.top() + 5, box.right() - x - r2w - 10, box.height() // 2 - 3)
         p.setPen(main)
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   fm.elidedText(chrom.stem, Qt.TextElideMode.ElideMiddle, text_rect.width()))
+        p.drawText(text_rect, LEFT, fm.elidedText(name, Qt.TextElideMode.ElideMiddle,
+                                                  text_rect.width()))
         subtxt = ", ".join(f"{a} {theme.num(c)}" for a, c in chrom.concentrations.items()) \
             if chrom.concentrations else "amostra"
         sub_rect = text_rect.translated(0, box.height() // 2 - 3)
         p.setPen(sub)
-        p.drawText(sub_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   fm.elidedText(subtxt, Qt.TextElideMode.ElideRight, sub_rect.width()))
-        warn = res is not None and res.min_r2() < 0.99
+        p.drawText(sub_rect, LEFT, fm.elidedText(subtxt, Qt.TextElideMode.ElideRight,
+                                                 sub_rect.width()))
+        warn = res is not None and res.min_r2() < R2_WARN
         p.setPen(QColor("#FFD7A8") if (warn and selected) else QColor(theme.WARN) if warn else sub)
-        p.drawText(QRect(box.right() - r2w - 8, box.top(), r2w, box.height()),
-                   Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, r2txt)
+        p.drawText(QRect(box.right() - r2w - 8, box.top(), r2w, box.height()), RIGHT, r2txt)
         p.restore()
 
 
@@ -188,16 +124,21 @@ class _FitAll(QRunnable):
         self.cancelled = False
 
     def run(self):
-        for n, (chrom, idx) in enumerate(self.jobs, 1):
-            if self.cancelled:
-                return
-            self.project.fit_indices(chrom, self.settings, idx)
-            self.signals.progress.emit(self.gen, n, len(self.jobs))
-        self.signals.finished.emit(self.gen)
+        try:
+            for n, (chrom, idx) in enumerate(self.jobs, 1):
+                if self.cancelled:
+                    return
+                self.project.fit_indices(chrom, self.settings, idx)
+                self.signals.progress.emit(self.gen, n, len(self.jobs))
+            self.signals.finished.emit(self.gen)
+        except RuntimeError:      # a tela foi fechada no meio do ajuste
+            pass
 
 
 # ---------------------------------------------------------------- a tela
 class Bancada(QWidget):
+    changed = Signal()            # o projeto mudou (cabeçalho e outras etapas)
+
     def __init__(self, project, parent=None):
         super().__init__(parent)
         self.project = project
@@ -207,7 +148,7 @@ class Bancada(QWidget):
         self._gen = 0
         self._job = None
         self._refit_timer = QTimer(self, singleShot=True, interval=350)
-        self._refit_timer.timeout.connect(self._fit_all_background)
+        self._refit_timer.timeout.connect(self.fit_all_background)
 
         root = QHBoxLayout(self)
         root.setContentsMargins(14, 0, 14, 14)
@@ -217,20 +158,12 @@ class Bancada(QWidget):
         root.addWidget(self._build_side(), 0)
 
         QShortcut(QKeySequence.StandardKey.Delete, self, activated=self._remove_selected)
-
-        self.plot.set_bands(project.analytes, project.tolerance)
-        self._populate_list()
-        self._sync_controls()
-        first = next(iter(project.chromatograms), None)
-        if first is not None:
-            self._select_file(first)
-        self._fit_all_background()
+        self.reload()
 
     # ------------------------------------------------------------ montagem
     def _build_list(self):
-        f, lay = panel()
+        f, lay = panel((6, 4, 6, 8))
         f.setFixedWidth(260)
-        lay.setContentsMargins(6, 4, 6, 8)
         self.files = QListWidget()
         self.files.setItemDelegate(FileDelegate(self))
         self.files.setMouseTracking(True)
@@ -251,22 +184,15 @@ class Bancada(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.subtitle)
         top.addLayout(titles, 1)
-        self.view_seg = Segmented([("regiao", "Região dos analitos"), ("toda", "Corrida inteira")], "Vista")
+        self.view_seg = Segmented([("regiao", "Região dos analitos"), ("toda", "Corrida inteira")],
+                                  "Vista")
         self.view_seg.changed.connect(self._set_view)
         top.addWidget(self.view_seg, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(top)
 
-        legend = QHBoxLayout()
-        legend.setSpacing(16)
-        legend.addWidget(self._legend_line(theme.INK, False, "Sinal"))
-        legend.addWidget(self._legend_line(theme.FIT, True, "Soma do ajuste"))
-        tol = theme.fmt(self.project.tolerance, 2)
-        legend.addWidget(self._legend_band(f"Faixa de retenção ± {tol} min"))
-        for an in sorted(self.project.analytes, key=lambda a: a.peak_time):
-            chip = QLabel(f"<span style='color:{an.color}'>●</span> {an.name}")
-            legend.addWidget(chip)
-        legend.addStretch(1)
-        lay.addLayout(legend)
+        self.legend = QHBoxLayout()
+        self.legend.setSpacing(16)
+        lay.addLayout(self.legend)
         lay.addWidget(label("Clique no traço para marcar um pico. Clique num marcador para "
                             "selecioná-lo; clique direito ou Delete o retira.", muted=True))
 
@@ -277,38 +203,6 @@ class Bancada(QWidget):
         self.plot.removePeak.connect(self._remove_peak)
         lay.addWidget(self.plot, 1)
         return f
-
-    def _legend_line(self, color, dashed, text):
-        pm = QPixmap(24, 10)
-        pm.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = p.pen()
-        pen.setColor(QColor(color))
-        pen.setWidthF(2)
-        if dashed:
-            pen.setStyle(Qt.PenStyle.CustomDashLine)
-            pen.setDashPattern([2.5, 1.5])
-        p.setPen(pen)
-        p.drawLine(1, 5, 23, 5)
-        p.end()
-        return self._legend_item(pm, text)
-
-    def _legend_band(self, text):
-        pm = QPixmap(14, 12)
-        pm.fill(theme.alpha(theme.NEUTRAL_PEAK, 0.35))
-        return self._legend_item(pm, text)
-
-    def _legend_item(self, pm, text):
-        w = QWidget()
-        h = QHBoxLayout(w)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(6)
-        ic = QLabel()
-        ic.setPixmap(pm)
-        h.addWidget(ic)
-        h.addWidget(QLabel(text))
-        return w
 
     def _build_side(self):
         side = QWidget()
@@ -335,10 +229,11 @@ class Bancada(QWidget):
         self.dist_value = QSpinBox(minimum=1, maximum=10000)
         self.dist_value.setAccessibleName("Distância mínima entre picos, em pontos")
         self.win_value = QSpinBox(minimum=1, maximum=100000)
+        self.win_value.setAccessibleName("Janela de ajuste, em pontos para cada lado")
         for w in (self.det_value, self.dist_value, self.win_value):
             w.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             w.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.win_value.setAccessibleName("Janela de ajuste, em pontos para cada lado")
+            w.setKeyboardTracking(False)
         for c, (lbl, w) in enumerate([(self.det_label, self.det_value),
                                       (label("Distância (pts)", muted=True), self.dist_value),
                                       (label("Janela (± pts)", muted=True), self.win_value)]):
@@ -352,7 +247,8 @@ class Bancada(QWidget):
         row = QHBoxLayout()
         row.addWidget(label("Picos sobrepostos", muted=True))
         row.addStretch(1)
-        self.mode_seg = Segmented([("individual", "Um a um"), ("cluster", "Juntos")], "Picos sobrepostos")
+        self.mode_seg = Segmented([("individual", "Um a um"), ("cluster", "Juntos")],
+                                  "Picos sobrepostos")
         self.mode_seg.changed.connect(lambda m: self._set_setting(mode=m))
         self.mode_seg.setToolTip("Um a um: cada pico na sua janela.\n"
                                  "Juntos: picos que se encostam são ajustados como soma, "
@@ -371,22 +267,11 @@ class Bancada(QWidget):
         self.n_peaks = label("", muted=True)
         head.addWidget(self.n_peaks)
         lay.addLayout(head)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Tempo (min)", "Área", "R²", "Analito"])
-        self.table.verticalHeader().hide()
-        self.table.setShowGrid(False)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.table = table(["Tempo (min)", "Área", "R²", "Analito"], stretch=3)
         self.table.itemSelectionChanged.connect(self._on_table_selection)
         lay.addWidget(self.table)
-        self.reset_btn = QPushButton("Voltar aos picos detectados")
+        self.reset_btn = QPushButton("Desfazer as correções deste arquivo")
+        self.reset_btn.setToolTip("Volta aos picos detectados e à atribuição automática")
         self.reset_btn.clicked.connect(self._reset_peaks)
         lay.addWidget(self.reset_btn)
         col.addWidget(f)
@@ -401,40 +286,62 @@ class Bancada(QWidget):
         self.remove_btn.clicked.connect(self._remove_selected)
         head.addWidget(self.remove_btn, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(head)
+        arow = QHBoxLayout()
+        arow.addWidget(label("Analito deste pico", muted=True))
+        self.assign_box = QComboBox()
+        self.assign_box.setAccessibleName("Analito deste pico")
+        self.assign_box.activated.connect(self._on_assign)
+        arow.addWidget(self.assign_box, 1)
+        lay.addLayout(arow)
+        self.assign_note = label("", muted=True, wrap=True)
+        lay.addWidget(self.assign_note)
         self.params = QGridLayout()
         self.params.setHorizontalSpacing(18)
         self.params.setVerticalSpacing(2)
         lay.addLayout(self.params)
         lay.addSpacing(4)
         lay.addWidget(label("O mesmo pico nos quatro modelos", "h3"))
-        self.cmp = QTableWidget(0, 4)
-        self.cmp.setHorizontalHeaderLabels(["Modelo", "Área", "R²", "vs. atual"])
-        self.cmp.verticalHeader().hide()
-        self.cmp.setShowGrid(False)
-        self.cmp.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.cmp.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.cmp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.cmp.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        ch = self.cmp.horizontalHeader()
-        ch.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        ch.setDefaultAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.cmp = table(["Modelo", "Área", "R²", "vs. atual"], selectable=False)
+        self.cmp.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         lay.addWidget(self.cmp)
         self.cmp_note = label("", muted=True, wrap=True)
         lay.addWidget(self.cmp_note)
         self.sel_panel = f
         col.addWidget(f)
         col.addStretch(1)
+        return side_scroll(side, 392)
 
-        scroll = QScrollArea()
-        scroll.setWidget(side)
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        side.setFixedWidth(372)
-        scroll.setFixedWidth(392)
-        return scroll
+    # ------------------------------------------------------------ recarregar
+    def reload(self):
+        """Refaz lista, legenda e faixas (depois de mudar analitos ou arquivos)."""
+        self.plot.set_bands(self.project.analytes, self.project.tolerance)
+        clear_layout(self.legend)
+        self.legend.addWidget(Hint(line_pixmap(theme.INK), "Sinal"))
+        self.legend.addWidget(Hint(line_pixmap(theme.FIT, True), "Soma do ajuste"))
+        tol = theme.fmt(self.project.tolerance, 2)
+        self.legend.addWidget(Hint(box_pixmap(theme.NEUTRAL_PEAK),
+                                   f"Faixa de retenção ± {tol} min"))
+        for an in sorted(self.project.analytes, key=lambda a: a.peak_time):
+            self.legend.addWidget(chip(an.name, an.color))
+        self.legend.addStretch(1)
+        self._populate_list()
+        self._sync_controls()
+        chroms = self.project.chromatograms
+        if self.current not in chroms:
+            self.current = None
+        target = self.current or next(iter(chroms), None)
+        if target is not None:
+            self.open_file(target, self.selected if target is self.current else None)
+        else:
+            self.title.setText("Nenhum cromatograma")
+            self.subtitle.setText("Escolha a pasta dos cromatogramas na etapa Importar.")
+            self.plot.clear()
+            self.table.setRowCount(0)
+            self.sel_panel.hide()
+        self.fit_all_background()
 
-    # ------------------------------------------------------------ lista
     def _populate_list(self):
+        self.files.blockSignals(True)
         self.files.clear()
 
         def header(text):
@@ -443,26 +350,31 @@ class Bancada(QWidget):
             it.setFlags(Qt.ItemFlag.NoItemFlags)
             self.files.addItem(it)
 
+        def note(text):
+            it = QListWidgetItem()
+            it.setFlags(Qt.ItemFlag.NoItemFlags)
+            it.setSizeHint(QSize(200, 84))
+            self.files.addItem(it)
+            w = label(text, muted=True, wrap=True)
+            w.setContentsMargins(8, 0, 8, 0)
+            self.files.setItemWidget(it, w)
+
         header("Padrões")
+        if not self.project.standards:
+            note("Nenhum padrão. Dê as concentrações dos padrões na etapa Importar.")
         for c in self.project.standards:
             it = QListWidgetItem(c.stem)
             it.setData(ROLE_CHROM, c)
             self.files.addItem(it)
         header("Amostras")
-        if self.project.samples:
-            for c in self.project.samples:
-                it = QListWidgetItem(c.stem)
-                it.setData(ROLE_CHROM, c)
-                self.files.addItem(it)
-        else:
-            it = QListWidgetItem()
-            it.setFlags(Qt.ItemFlag.NoItemFlags)
+        if not self.project.samples:
+            note("Nenhuma amostra fora dos padrões. A pasta de amostras é escolhida "
+                 "na etapa Importar.")
+        for c in self.project.samples:
+            it = QListWidgetItem(c.stem)
+            it.setData(ROLE_CHROM, c)
             self.files.addItem(it)
-            note = label("Nenhuma amostra fora dos padrões. As amostras vêm da pasta "
-                         "[quantify].chromatograms_root do config.", muted=True, wrap=True)
-            note.setContentsMargins(8, 0, 8, 0)
-            it.setSizeHint(QSize(200, 84))
-            self.files.setItemWidget(it, note)
+        self.files.blockSignals(False)
 
     def _item_of(self, chrom):
         for i in range(self.files.count()):
@@ -473,16 +385,23 @@ class Bancada(QWidget):
     def _on_file_changed(self, item, _prev):
         c = item.data(ROLE_CHROM) if item else None
         if c is not None and c is not self.current:
-            self._select_file(c, from_list=True)
+            self.current = c
+            self.selected = None
+            self.refresh(reset_view=True)
 
-    def _select_file(self, chrom, from_list=False):
+    def open_file(self, chrom, peak_index=None):
+        """Abre um cromatograma (também chamado pelas outras etapas)."""
+        if chrom not in self.project.chromatograms:
+            return
         self.current = chrom
-        self.selected = None
-        if not from_list:
-            it = self._item_of(chrom)
-            if it:
-                self.files.setCurrentItem(it)
-        self._refresh(reset_view=True)
+        self.selected = peak_index
+        it = self._item_of(chrom)
+        if it:
+            self.files.blockSignals(True)
+            self.files.setCurrentItem(it)
+            self.files.scrollToItem(it)
+            self.files.blockSignals(False)
+        self.refresh(reset_view=True)
 
     # ------------------------------------------------------------ opções
     def _sync_controls(self):
@@ -514,22 +433,28 @@ class Bancada(QWidget):
         new = self.project.settings.with_(**kw)
         if new == self.project.settings:
             return
-        self.project.settings = new
+        self.project.set_settings(new)
         self._sync_controls()
-        self._refresh()
+        self.refresh()
         self._refit_timer.start()
+        self.changed.emit()
 
-    def _fit_all_background(self):
+    def fit_all_background(self):
         if self._job is not None:
             self._job.cancelled = True
         self._gen += 1
         s = self.project.settings
-        jobs = [(c, self.project.peak_indices(c, s)) for c in self.project.chromatograms]
+        chroms = list(dict.fromkeys(self.project.chromatograms + self.project.quant_files))
+        jobs = [(c, self.project.peak_indices(c, s)) for c in chroms]
+        if not jobs:
+            self.status.setText("")
+            return
         job = _FitAll(self.project, jobs, s, self._gen)
         job.signals.progress.connect(self._on_fit_progress)
         job.signals.finished.connect(self._on_fit_finished)
         self._job = job
         self.status.setText(f"Ajustando os {len(jobs)} cromatogramas com {s.model}…")
+        set_role(self.status, None)
         QThreadPool.globalInstance().start(job)
 
     def _on_fit_progress(self, gen, done, total):
@@ -540,19 +465,17 @@ class Bancada(QWidget):
         if gen != self._gen:
             return
         self._job = None
-        res = [self.project.cached(c) for c in self.project.chromatograms]
-        bad = [c.stem for c, r in zip(self.project.chromatograms, res)
-               if r is not None and r.min_r2() < 0.99]
+        chroms = self.project.chromatograms
+        res = [self.project.cached(c) for c in chroms]
+        bad = [c.stem for c, r in zip(chroms, res) if r is not None and r.min_r2() < R2_WARN]
         s = self.project.settings
-        n = len(res)
         modo = "um a um" if s.mode == "individual" else "picos juntos"
-        txt = f"{n} cromatogramas ajustados com {s.model}, {modo}."
+        txt = f"{len(res)} cromatogramas ajustados com {s.model}, {modo}."
         if bad:
-            txt += f" R² abaixo de 0,99 em {len(bad)}: {', '.join(bad[:4])}" + ("…" if len(bad) > 4 else ".")
+            txt += (f" R² abaixo de 0,99 em {len(bad)}: {', '.join(bad[:4])}"
+                    + ("…" if len(bad) > 4 else "."))
         self.status.setText(txt)
-        self.status.setProperty("role", "warn" if bad else None)
-        self.status.style().unpolish(self.status)
-        self.status.style().polish(self.status)
+        set_role(self.status, "warn" if bad else None)
         self.files.viewport().update()
 
     # ------------------------------------------------------------ vista
@@ -578,7 +501,7 @@ class Bancada(QWidget):
             out.append(an.color if an else theme.NEUTRAL_PEAK)
         return out
 
-    def _refresh(self, reset_view=False):
+    def refresh(self, reset_view=False):
         c = self.current
         if c is None:
             return
@@ -587,8 +510,9 @@ class Bancada(QWidget):
         if self.selected is not None and self.selected not in res.peak_indices:
             self.selected = None
         if self.selected is None:
-            # abre no pico do analito do padrão, ou no maior pico atribuído
-            for a in c.concentrations:
+            # abre no pico do analito do padrão, ou no primeiro pico com analito
+            names = list(c.concentrations) + [a for a in res.analyte_of if a]
+            for a in names:
                 j = res.peak_of(a)
                 if j is not None:
                     self.selected = res.peaks[j]["peak_index"]
@@ -605,18 +529,17 @@ class Bancada(QWidget):
             self.subtitle.setText(f"Amostra. Modelo {res.settings.model}.")
         self._fill_table(res)
         self._fill_selected(res)
-        self.reset_btn.setVisible(bool(c.added or c.removed))
+        self.reset_btn.setVisible(c.has_edits)
         self.files.viewport().update()
 
     def _fill_table(self, res):
         self.table.blockSignals(True)
         self.table.setRowCount(len(res.peaks))
-        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         sel_row = None
-        manual = self.current.added
+        c = self.current
         for r, (pr, an) in enumerate(zip(res.peaks, res.analyte_of)):
             tt = QTableWidgetItem(theme.fmt(pr["peak_time"], 2))
-            if pr["peak_index"] in manual:
+            if c.is_manual(pr["peak_index"]):
                 f = tt.font()
                 f.setItalic(True)
                 tt.setFont(f)
@@ -627,12 +550,15 @@ class Bancada(QWidget):
                 r2.setText("falhou")
                 r2.setForeground(QBrush(QColor(theme.WARN)))
                 r2.setToolTip(pr.get("error", ""))
-            elif pr["R2"] < 0.99:
+            elif pr["R2"] < R2_WARN:
                 r2.setForeground(QBrush(QColor(theme.WARN)))
             for it in (tt, area, r2):
-                it.setTextAlignment(right)
+                it.setTextAlignment(RIGHT)
             a_obj = self.project.analyte(an) if an else None
-            ai = QTableWidgetItem(an or "sem analito")
+            text = an or "sem analito"
+            if an and an in c.overrides:
+                text += " (à mão)"
+            ai = QTableWidgetItem(text)
             ai.setIcon(dot_icon(a_obj.color if a_obj else theme.NEUTRAL_PEAK))
             if not an:
                 ai.setForeground(QBrush(QColor(theme.MUTED)))
@@ -643,28 +569,40 @@ class Bancada(QWidget):
         self.table.clearSelection()
         if sel_row is not None:
             self.table.selectRow(sel_row)
-        self.table.resizeRowsToContents()
-        h = self.table.horizontalHeader().height() + sum(
-            self.table.rowHeight(i) for i in range(self.table.rowCount())) + 4
-        self.table.setFixedHeight(max(h, 40))
+        fit_table_height(self.table)
         self.table.blockSignals(False)
         n = len(res.peaks)
         na = sum(1 for a in res.analyte_of if a)
         self.n_peaks.setText(f"{n} {'pico' if n == 1 else 'picos'}, {na} com analito")
 
     def _fill_selected(self, res):
-        while self.params.count():
-            w = self.params.takeAt(0).widget()
-            if w:
-                w.hide()
-                w.deleteLater()
+        clear_layout(self.params)
         j = next((k for k, p in enumerate(res.peaks) if p["peak_index"] == self.selected), None)
         self.sel_panel.setVisible(j is not None)
         if j is None:
             return
         pr, an = res.peaks[j], res.analyte_of[j]
-        self.sel_title.setText(f"Pico em {theme.fmt(pr['peak_time'], 2)} min, "
-                               f"{an if an else 'sem analito'}")
+        self.sel_title.setText(f"Pico em {theme.fmt(pr['peak_time'], 2)} min")
+
+        self.assign_box.blockSignals(True)
+        self.assign_box.clear()
+        self.assign_box.addItem("sem analito", None)
+        for a in self.project.analytes:
+            self.assign_box.addItem(dot_icon(a.color), a.name, a.name)
+        self.assign_box.setCurrentIndex(max(0, self.assign_box.findData(an)) if an else 0)
+        self.assign_box.blockSignals(False)
+        absent = [k for k, v in self.current.overrides.items() if v is None]
+        notes = []
+        if an and an in self.current.overrides:
+            notes.append(f"{an} atribuído à mão a este pico.")
+        elif an:
+            notes.append(f"Atribuído por estar a até {theme.fmt(self.project.tolerance, 2)} min "
+                         f"do tempo de retenção de {an}.")
+        if absent:
+            notes.append("Marcado como ausente neste arquivo: " + ", ".join(absent) + ".")
+        self.assign_note.setText(" ".join(notes))
+        self.assign_note.setVisible(bool(notes))
+
         names = get_model(res.settings.model).param_names
         for k, n in enumerate(names):
             r, c = divmod(k, 2)
@@ -674,22 +612,19 @@ class Bancada(QWidget):
         rows = self.project.compare_models(self.current, pr["peak_index"])
         cur = pr["area"]
         self.cmp.setRowCount(len(rows))
-        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for r, (m, area, r2) in enumerate(rows):
             diff = "atual" if m == res.settings.model else (
-                "—" if not cur or area != area else f"{(area / cur - 1) * 100:+.1f}%".replace(".", ","))
+                "—" if not cur or area != area else theme.pct(area / cur - 1))
             items = [QTableWidgetItem(m), QTableWidgetItem(theme.sig(area)),
                      QTableWidgetItem(theme.r2(r2)), QTableWidgetItem(diff)]
             for i, it in enumerate(items):
-                it.setTextAlignment(right if i else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                it.setTextAlignment(RIGHT if i else LEFT)
                 if m == res.settings.model:
                     f = it.font()
                     f.setBold(True)
                     it.setFont(f)
                 self.cmp.setItem(r, i, it)
-        self.cmp.resizeRowsToContents()
-        self.cmp.setFixedHeight(self.cmp.horizontalHeader().height() + sum(
-            self.cmp.rowHeight(i) for i in range(self.cmp.rowCount())) + 4)
+        fit_table_height(self.cmp)
         best = max(rows, key=lambda x: -1 if x[2] != x[2] else x[2])
         self.cmp_note.setText(
             f"Maior R² com {best[0]}. Use o mesmo modelo nos padrões e nas amostras: "
@@ -698,7 +633,7 @@ class Bancada(QWidget):
     # ------------------------------------------------------------ picos
     def _select_peak(self, peak_index):
         self.selected = peak_index
-        self._refresh()
+        self.refresh()
 
     def _on_table_selection(self):
         rows = self.table.selectionModel().selectedRows()
@@ -709,16 +644,19 @@ class Bancada(QWidget):
         if i != self.selected:
             self._select_peak(i)
 
+    def _edited(self):
+        self.refresh()
+        self.changed.emit()
+
     def _add_peak(self, time_min):
         self.selected = self.project.add_peak(self.current, time_min)
-        self._refresh()
-        self.files.viewport().update()
+        self._edited()
 
     def _remove_peak(self, peak_index):
         self.project.remove_peak(self.current, peak_index)
         if self.selected == peak_index:
             self.selected = None
-        self._refresh()
+        self._edited()
 
     def _remove_selected(self):
         if self.selected is not None and self.current is not None:
@@ -727,4 +665,16 @@ class Bancada(QWidget):
     def _reset_peaks(self):
         self.project.reset_peaks(self.current)
         self.selected = None
-        self._refresh()
+        self._edited()
+
+    def _on_assign(self, _index):
+        if self.selected is None:
+            return
+        self.project.assign(self.current, self.selected, self.assign_box.currentData())
+        self._edited()
+
+    def wait_fits(self, msecs=60000):
+        """Espera o ajuste em segundo plano terminar (antes de curvas e quantificação)."""
+        QThreadPool.globalInstance().waitForDone(msecs)
+        from PySide6.QtCore import QCoreApplication
+        QCoreApplication.processEvents()

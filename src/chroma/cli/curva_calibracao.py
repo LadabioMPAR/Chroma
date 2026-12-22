@@ -40,7 +40,7 @@ def main(argv=None):
     print(f"Reta: concentração = a·área + b   (b {'estimado' if fit_intercept else '= 0'})\n")
 
     registros, pontos, avisos = calibration.build_curves_from_areas(
-        areas_df, c["analytes"], tol, fit_intercept=fit_intercept)
+        areas_df, c["analytes"], tol, fit_intercept=fit_intercept, cfg=cfg)
     for aviso in avisos:
         print(f"  {aviso}")
 

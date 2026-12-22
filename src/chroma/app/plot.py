@@ -12,32 +12,12 @@ from PySide6.QtGui import QPen
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from chroma.app import theme
+from chroma.app.widgets import axis as _axis
 
 pg.setConfigOptions(antialias=True, background=theme.PAPER, foreground=theme.MUTED)
 
 MARKER_HIT_PX = 9
 TRACE_HIT_PX = 12
-
-
-class PtBrAxis(pg.AxisItem):
-    """Eixo com vírgula decimal."""
-
-    def tickStrings(self, values, scale, spacing):
-        out = []
-        for s in super().tickStrings(values, scale, spacing):
-            s = s.replace(".", ",").replace("−", "-")
-            if s.startswith("-") and set(s[1:]) <= set("0,"):
-                s = s[1:]
-            out.append(s)
-        return out
-
-
-def _axis(orientation):
-    ax = PtBrAxis(orientation)
-    ax.setPen(pg.mkPen(theme.GRID_MAJOR))
-    ax.setTextPen(pg.mkPen(theme.MUTED))
-    ax.setStyle(tickTextOffset=6)
-    return ax
 
 
 class ChromatogramPlot(QWidget):
@@ -118,7 +98,7 @@ class ChromatogramPlot(QWidget):
 
         `colors` diz a cor de cada pico (lista paralela a result.peaks);
         `selected` é o peak_index do pico em destaque."""
-        self._t = t
+        self._t = np.asarray(t, float)
         self.signal.setData(t, y)
         for f in self._fills:
             self.main.removeItem(f)
@@ -154,6 +134,9 @@ class ChromatogramPlot(QWidget):
         sel = [p for p in self._marker_pts if p[2] == selected]
         self.selected_ring.setData([p[0] for p in sel], [p[1] for p in sel])
         self._fit_y()
+
+    def clear(self):
+        self.show(np.array([]), np.array([]), None, [])
 
     def set_xrange(self, lo, hi):
         self.main.setXRange(lo, hi, padding=0)

@@ -21,6 +21,7 @@ cd Chroma
 python -m venv .venv
 .venv\Scripts\activate          # Windows  (Linux/macOS: source .venv/bin/activate)
 pip install -e .                # ou: pip install -e ".[dev]" para rodar os testes
+pip install -e ".[gui]"         # para a GUI nova (chroma-app)
 ```
 
 O `requirements.txt` guarda as versões exatas com que o projeto foi testado.
@@ -81,12 +82,70 @@ lê e escreve CSVs e é configurado por um bloco do `config.toml`.
 | `chroma-analisar` | calibra k/θ nos padrões e analisa amostras com eles travados | `[analysis]` |
 | `chroma-calibracao` | monta retas de calibração por analito | `[calibration]` |
 | `chroma-quantificar` | aplica as curvas a uma pasta de amostras | `[quantify]` |
-| `chroma-gui` | assistente gráfico: CDF → curvas → concentrações | vários |
+| `chroma-gui` | assistente gráfico antigo (tkinter) | vários |
+| `chroma-app` | GUI nova: confere os picos e faz curvas e concentrações ([abaixo](#gui-chroma-app)) | vários |
 
 Todos aceitam `--config <arquivo>`. Sem ele, usam a variável de ambiente
 `CHROMA_CONFIG` ou o `config.toml` do diretório atual. **Caminhos relativos do
 config são resolvidos a partir da pasta onde ele está**, então um projeto de
 análise (config + dados + saídas) funciona de qualquer lugar.
+
+## GUI (chroma-app)
+
+```bash
+chroma-app --config examples/padroes_hplc/config.toml
+```
+
+Sem `--config`, a janela abre o `config.toml` da pasta atual ou pergunta se é
+para abrir um projeto ou criar um novo. São quatro etapas, na ordem do trabalho:
+
+1. **Importar**: pasta dos cromatogramas (e conversão dos `.cdf` do HPLC),
+   pasta das amostras, analitos com o tempo de retenção, e a concentração de
+   cada analito em cada padrão.
+2. **Picos**: cada cromatograma com o ajuste sobreposto e o resíduo. Mostra o
+   modelo de pico, a detecção, o R² de cada pico e a área nos quatro modelos.
+   Clicar no traço marca um pico, clicar com o botão direito retira, e o
+   analito de cada pico pode ser escolhido à mão.
+3. **Curvas**: reta concentração × área de cada analito, com os desvios dos
+   padrões. Um padrão pode ser tirado da reta, e o modelo, o intercepto e a
+   tolerância podem ser trocados. A inclinação nos quatro modelos aparece
+   para comparar.
+4. **Quantificar**: concentração de cada amostra, com aviso quando a área
+   fica fora da faixa dos padrões ou o pico não aparece. Exporta o mesmo CSV
+   do `chroma-quantificar`.
+
+**Salvar** (Ctrl+S) grava tudo no `config.toml` do projeto, mantendo os
+comentários e a formatação. As ferramentas de linha de comando passam a dar
+os mesmos números que a GUI. As correções feitas à mão ficam assim:
+
+```toml
+[[calibration.analytes]]
+name = "Glicose"
+peak_time = 11.4
+points = [
+  { file = "Glic_3gl_5.csv", concentration = 0.75, exclude = true },  # fora da reta
+  # ...
+]
+
+[peak_edits."Celob_1gl_40.csv"]
+added    = [12.6]                    # picos marcados à mão (min)
+removed  = [21.9]                    # picos detectados que foram retirados
+analytes = { Glicose = "ausente" }   # ou o tempo do pico escolhido, p.ex. 11.42
+```
+
+`chroma-ajuste` e `chroma-quantificar` aplicam `added`/`removed` depois da
+detecção automática. `chroma-calibracao` e `chroma-quantificar` respeitam
+`exclude` e `analytes`.
+
+### Executável para Windows
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[gui]" pyinstaller
+powershell -ExecutionPolicy Bypass -File packaging\build_exe.ps1
+```
+
+O resultado é a pasta `dist\Chroma\` (cerca de 320 MB). Copie a pasta inteira
+para outro computador e abra o `Chroma.exe`, sem precisar instalar o Python.
 
 ## Exemplo completo
 
@@ -116,6 +175,8 @@ reproduzem os valores nominais (p.ex. glicose 1,46 / 2,97 / 6,03 g/L para
 ```
 src/chroma/        a biblioteca
   cli/               ferramentas de linha de comando (chroma-*)
+  app/               GUI nova (chroma-app, PySide6 + pyqtgraph)
+packaging/         receita do executável Windows (PyInstaller)
 tests/             testes (pytest)
 examples/          projeto de exemplo autocontido (config + dados)
 analises/          análises do laboratório: config.toml, dados, resultados e

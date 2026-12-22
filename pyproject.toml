@@ -29,7 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-gui = ["PySide6-Essentials>=6.6", "pyqtgraph>=0.13"]
+gui = ["PySide6-Essentials>=6.6", "pyqtgraph>=0.13", "tomlkit>=0.12"]
 
 [project.urls]
 Repository = "https://github.com/LadabioMPAR/Chroma"
